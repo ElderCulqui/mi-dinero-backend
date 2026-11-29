@@ -234,6 +234,18 @@ exports.getSummary = async (id) => {
     totalBankAmount += await convertFromBase(t.amountBase, bankCurrency, t.date);
   }
 
+  // El estado de cuenta compara cada divisa consigo misma: `bankAmount` con
+  // el lado de la divisa del banco y `bankAmountUsd` con el lado en dólares.
+  let totalPenMinor = 0n;
+  let totalUsdMinor = 0n;
+  for (const t of transactions) {
+    if (t.account?.currency === "USD") {
+      totalUsdMinor += t.amount;
+    } else {
+      totalPenMinor += t.amount;
+    }
+  }
+
   const previousCycle = await prisma.billingCycle.findFirst({
     where: {
       creditCardId: cycle.creditCardId,
@@ -264,9 +276,18 @@ exports.getSummary = async (id) => {
   });
 
   let installmentsDueMinor = 0n;
+  let installmentsDuePenMinor = 0n;
+  let installmentsDueUsdMinor = 0n;
+
   for (const installment of installments) {
     const remaining = installment.amount - installment.paidAmount;
     if (remaining <= 0n) continue;
+
+    if (installment.installmentPlan.currency === "USD") {
+      installmentsDueUsdMinor += remaining;
+    } else {
+      installmentsDuePenMinor += remaining;
+    }
 
     if (installment.installmentPlan.currency === bankCurrency) {
       installmentsDueMinor += remaining;
@@ -285,9 +306,20 @@ exports.getSummary = async (id) => {
   }
 
   const computedTotalBankAmount = totalBankAmount + installmentsDueMinor;
+
+  const computedPenMinor = totalPenMinor + installmentsDuePenMinor;
+  const computedUsdMinor = totalUsdMinor + installmentsDueUsdMinor;
+  const bankSideComputedMinor =
+    bankCurrency === "USD" ? computedUsdMinor : computedPenMinor;
+
   const differenceMinor =
-    cycle.bankAmount !== null
-      ? computedTotalBankAmount - cycle.bankAmount
+    cycle.bankAmount !== null && cycle.bankAmount !== undefined
+      ? bankSideComputedMinor - cycle.bankAmount
+      : null;
+
+  const differenceUsdMinor =
+    cycle.bankAmountUsd !== null && cycle.bankAmountUsd !== undefined
+      ? computedUsdMinor - cycle.bankAmountUsd
       : null;
 
   return {
@@ -295,9 +327,16 @@ exports.getSummary = async (id) => {
     bankCurrency,
     totalAmountBase,
     totalBankAmount,
+    totalPenMinor,
+    totalUsdMinor,
     installmentsDueMinor,
+    installmentsDuePenMinor,
+    installmentsDueUsdMinor,
     computedTotalBankAmount,
+    computedPenMinor,
+    computedUsdMinor,
     differenceMinor,
+    differenceUsdMinor,
     transactionCount: transactions.length,
     transactions,
     installmentsDue: installments.map((installment) => ({

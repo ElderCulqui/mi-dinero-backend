@@ -77,4 +77,78 @@ describe("billingCycleService.getSummary", () => {
             }),
         );
     });
+
+    describe("conciliación por divisa", () => {
+        beforeEach(() => {
+            mockPrisma.billingCycle.findFirst.mockResolvedValue(previousCycle);
+            mockPrisma.billingCycle.findUnique.mockResolvedValue({
+                ...cycle,
+                bankAmount: 400897n,
+                bankAmountUsd: 7946n,
+            });
+            mockPrisma.transaction.findMany.mockResolvedValue([
+                {
+                    amount: 300000n,
+                    amountBase: 300000n,
+                    account: { currency: "PEN" },
+                    date: new Date("2026-10-20T12:00:00.000Z"),
+                },
+                {
+                    amount: 7758n,
+                    amountBase: 7758n,
+                    account: { currency: "PEN" },
+                    date: new Date("2026-10-25T12:00:00.000Z"),
+                },
+                {
+                    amount: 7946n,
+                    amountBase: 27495n,
+                    account: { currency: "USD" },
+                    date: new Date("2026-10-28T12:00:00.000Z"),
+                },
+            ]);
+            mockPrisma.installment.findMany.mockResolvedValue([
+                {
+                    amount: 93139n,
+                    paidAmount: 0n,
+                    installmentPlan: {
+                        id: 5,
+                        description: "Laptop",
+                        currency: "PEN",
+                    },
+                },
+            ]);
+        });
+
+        it("compara cada divisa con su lado del estado", async () => {
+            const summary = await billingCycleService.getSummary(12);
+
+            expect(summary.totalPenMinor).toBe(307758n);
+            expect(summary.totalUsdMinor).toBe(7946n);
+            expect(summary.installmentsDuePenMinor).toBe(93139n);
+            expect(summary.installmentsDueUsdMinor).toBe(0n);
+            expect(summary.computedPenMinor).toBe(400897n);
+            expect(summary.computedUsdMinor).toBe(7946n);
+            expect(summary.differenceMinor).toBe(0n);
+            expect(summary.differenceUsdMinor).toBe(0n);
+        });
+
+        it("mantiene el consolidado en la divisa del banco", async () => {
+            const summary = await billingCycleService.getSummary(12);
+
+            expect(summary.computedTotalBankAmount).toBe(428392n);
+        });
+
+        it("sin bankAmountUsd no calcula diferencia en dólares", async () => {
+            mockPrisma.billingCycle.findUnique.mockResolvedValue({
+                ...cycle,
+                bankAmount: 400897n,
+                bankAmountUsd: null,
+            });
+
+            const summary = await billingCycleService.getSummary(12);
+
+            expect(summary.differenceMinor).toBe(0n);
+            expect(summary.differenceUsdMinor).toBeNull();
+        });
+    });
 });
