@@ -46,10 +46,23 @@ const destroy = async (req, res) => {
   }
 };
 
+const updateLiquidity = async (req, res) => {
+  try {
+    const updated = await accountService.updateLiquidity(
+      req.params.id,
+      req.body.includeInLiquidity,
+    );
+    res.json(updated);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
 module.exports = {
   create,
   getById,
   getAll,
   update,
   destroy,
+  updateLiquidity,
 };

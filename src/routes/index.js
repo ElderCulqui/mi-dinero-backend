@@ -13,6 +13,7 @@ const loansRouter = require("./loans");
 const installmentPlansRouter = require("./installmentPlans");
 const recurringExpensesRouter = require("./recurringExpenses");
 const contactDebtsRouter = require("./contactDebts");
+const monthlyIncomesRouter = require("./monthlyIncomes");
 const reportsRouter = require("./reports");
 
 const router = Router();
@@ -31,6 +32,7 @@ router.use("/loans", loansRouter);
 router.use("/installment-plans", installmentPlansRouter);
 router.use("/recurring-expenses", recurringExpensesRouter);
 router.use("/contact-debts", contactDebtsRouter);
+router.use("/monthly-incomes", monthlyIncomesRouter);
 router.use("/reports", reportsRouter);
 
 module.exports = router;

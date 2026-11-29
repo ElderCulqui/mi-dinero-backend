@@ -237,3 +237,15 @@ exports.delete = async (id) => {
     throw error;
   }
 };
+
+exports.updateLiquidity = async (id, includeInLiquidity) => {
+  try {
+    return await prisma.account.update({
+      where: { id: parseInt(id) },
+      data: { includeInLiquidity },
+    });
+  } catch (error) {
+    if (error.code === "P2025") throw new Error("Account not found");
+    throw error;
+  }
+};

@@ -76,4 +76,16 @@ router.delete(
   controller.destroy
 );
 
+router.patch(
+  "/:id/liquidity",
+  authenticateToken,
+  paramIntId(),
+  body("includeInLiquidity")
+    .isBoolean()
+    .withMessage("includeInLiquidity debe ser booleano"),
+  validateRequest,
+  requireOwnership("account", { notFoundMsg: "Account not found" }),
+  controller.updateLiquidity
+);
+
 module.exports = router;

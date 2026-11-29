@@ -3,6 +3,7 @@ const { body, query } = require("express-validator");
 const controller = require("@/controllers/contactController");
 const debtController = require("@/controllers/contactDebtController");
 const installmentPlanController = require("@/controllers/installmentPlanController");
+const contactDueController = require("@/controllers/contactDueController");
 const authenticateToken = require("@/middlewares/auth");
 const validateRequest = require("@/middlewares/validateRequest");
 const { requireOwnership, paramIntId } = require("@/middlewares/validators");
@@ -89,6 +90,14 @@ router.get(
     validateRequest,
     requireOwnership("contact", { notFoundMsg: "Contact not found" }),
     installmentPlanController.getByContact
+);
+router.get(
+    "/:id/due",
+    authenticateToken,
+    paramIntId(),
+    validateRequest,
+    requireOwnership("contact", { notFoundMsg: "Contact not found" }),
+    contactDueController.getOne
 );
 router.get(
     "/:id",
