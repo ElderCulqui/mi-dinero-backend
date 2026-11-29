@@ -1,44 +1,17 @@
 const db = require("@/config/db");
 const prisma = db.getClient();
-const { generateInstallmentSchedule, recalculateStatus, round2 } = require("@/helpers/scheduleCalculator");
+const { generateInstallmentSchedule, round2 } = require("@/helpers/scheduleCalculator");
 const { convertToBase } = require("@/helpers/currencyHelper");
 const { parseMinor } = require("@/helpers/money");
 const { localNoonUtc, toDateOnly } = require("@/helpers/timezone");
+const { resolveCardAndAccount } = require("@/helpers/cardAccount");
+const cardPaymentService = require("@/services/cardPaymentService");
 
 const includeInstallments = {
     installments_: { orderBy: { number: "asc" } },
     creditCard: { select: { id: true, name: true, bankCurrency: true } },
     category: { select: { id: true, name: true } },
 };
-
-const resolveCardAndAccount = async (userId, cardId, currency = null) => {
-    const card = await prisma.creditCard.findFirst({
-        where: { id: Number(cardId), userId},
-    });
-    if (!card) {
-        const err = new Error("La tarjeta no existe o no te pertenece");
-        err.status = 400;
-        throw err;
-    }
-
-    const accountCurrency = currency || card.bankCurrency;
-    if (!accountCurrency) {
-        const err = new Error("La tarjeta no tiene bankCurrency definido");
-        err.status = 400;
-        throw err;
-    }
-
-    const account = await prisma.account.findFirst({
-        where: { creditCardId: card.id, currency: accountCurrency, deletedAt: null },
-    });
-    if (!account) {
-        const err = new Error(`La tarjeta no tiene cuenta en ${accountCurrency}`);
-        err.status = 400;
-        throw err;
-    }
-
-    return { card, account };
-}
 
 const validateCategory = async (userId, categoryId) => {
     if (!categoryId) return;
@@ -182,143 +155,41 @@ const getSummary = async (userId, id) => {
 };
 
 const payInstallment = async (userId, planId, installmentId, data) => {
-  const plan = await getById(userId, planId);
-  const installment = plan.installments_.find((i) => i.id === Number(installmentId));
-  if (!installment) {
-    const err = new Error("Cuota no encontrada");
-    err.status = 404;
-    throw err;
-  }
-  const amount = parseMinor(data.amount);
-  if (amount <= 0n) {
-    const err = new Error("Monto debe ser > 0");
-    err.status = 400;
-    throw err;
-  }
-  const remaining = installment.amount - installment.paidAmount;
-  if (amount > remaining) {
-    const err = new Error(`Monto excede lo pendiente (${remaining} centavos)`);
-    err.status = 400;
-    throw err;
-  }
-
-  const { account: cardAccount } = await resolveCardAndAccount(
-    userId,
-    plan.creditCardId,
-    plan.currency,
-  );
-
-  const sourceAccount = await prisma.account.findUnique({
-    where: { id: Number(data.accountId) },
-  });
-  if (!sourceAccount) {
-    const err = new Error("La cuenta de pago no existe o fue eliminada");
-    err.status = 400;
-    throw err;
-  }
-  if (sourceAccount.userId !== userId) {
-    const err = new Error("No autorizado");
-    err.status = 403;
-    throw err;
-  }
-  if (sourceAccount.type === "tarjeta_credito") {
-    const err = new Error("Selecciona una cuenta de banco o efectivo para pagar");
-    err.status = 400;
-    throw err;
-  }
-  if (sourceAccount.currency !== plan.currency) {
-    const err = new Error(`La cuenta de pago debe estar en ${plan.currency}`);
-    err.status = 400;
-    throw err;
-  }
-
-  const date = data.date ? new Date(data.date) : new Date();
-  const description =
-    data.description ??
-    `Pago cuota ${plan.description} - ${installment.number}/${plan.installments}`;
-  const amountBase = await convertToBase(amount, sourceAccount.currency, date);
-
-  return prisma.$transaction(async (tx) => {
-    const fromTransaction = await tx.transaction.create({
-      data: {
-        userId,
-        accountId: sourceAccount.id,
-        categoryId: null,
-        type: "egreso",
-        amount,
-        amountBase,
-        date,
-        description,
-        source: "transfer",
-        billingCycleId: null,
-      },
-    });
-
-    const toTransaction = await tx.transaction.create({
-      data: {
-        userId,
-        accountId: cardAccount.id,
-        categoryId: null,
-        type: "ingreso",
-        amount,
-        amountBase,
-        date,
-        description,
-        source: "transfer",
-        billingCycleId: null,
-      },
-    });
-
-    const transfer = await tx.transfer.create({
-      data: {
-        userId,
-        fromAccountId: sourceAccount.id,
-        toAccountId: cardAccount.id,
-        fromAmount: amount,
-        toAmount: amount,
-        fromCurrency: sourceAccount.currency,
-        toCurrency: cardAccount.currency,
-        rate: 1,
-        date,
-        description,
-        fromTxnId: fromTransaction.id,
-        toTxnId: toTransaction.id,
-      },
-    });
-
-    const newPaid = installment.paidAmount + amount;
-    const newStatus = recalculateStatus(installment.amount, newPaid);
-    const updatedInstallment = await tx.installment.update({
-      where: { id: installment.id },
-      data: {
-        paidAmount: newPaid,
-        paidDate: newStatus === "pagado" ? date : null,
-        status: newStatus,
-      },
-    });
-
-    const installments = await tx.installment.findMany({
-      where: { installmentPlanId: plan.id, deletedAt: null },
-      select: { amount: true, paidAmount: true },
-    });
-    const allPaid =
-      installments.length > 0 &&
-      installments.every((item) => item.paidAmount >= item.amount);
-
-    if (allPaid) {
-      await tx.installmentPlan.update({
-        where: { id: plan.id },
-        data: { status: "pagado" },
-      });
+    const plan = await getById(userId, planId);
+    const installment = plan.installments_.find(
+        (item) => item.id === Number(installmentId),
+    );
+    if (!installment) {
+        const err = new Error("Cuota no encontrada");
+        err.status = 404;
+        throw err;
     }
 
-    return {
-      transfer,
-      transaction: toTransaction,
-      fromTransaction,
-      installment: updatedInstallment,
-    };
-  });
+    const amount = parseMinor(data.amount);
+    if (amount <= 0n) {
+        const err = new Error("Monto debe ser > 0");
+        err.status = 400;
+        throw err;
+    }
+
+    const remaining = installment.amount - installment.paidAmount;
+    if (amount > remaining) {
+        const err = new Error(`Monto excede lo pendiente (${remaining} centavos)`);
+        err.status = 400;
+        throw err;
+    }
+
+    return cardPaymentService.create(userId, plan.creditCardId, {
+        accountId: data.accountId,
+        currency: plan.currency,
+        date: data.date,
+        description:
+            data.description ??
+            `Pago cuota ${plan.description} - ${installment.number}/${plan.installments}`,
+        allocations: [
+            { installmentId: installment.id, amountMinor: amount },
+        ],
+    });
 };
 
 module.exports = { 

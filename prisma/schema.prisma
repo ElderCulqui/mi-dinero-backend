@@ -18,7 +18,7 @@ model User {
   password   String
   name       String?
   timezone   String     @default("America/Lima")
-  passwordChangedAt DateTime?
+  passwordChangedAt DateTime? @db.Timestamptz(3)
   createdAt  DateTime   @default(now())
   updatedAt  DateTime   @updatedAt
   deletedAt  DateTime?
@@ -33,6 +33,7 @@ model User {
   installmentPlans  InstallmentPlan[]
   recurringExpenses RecurringExpense[]
   contactDebts      ContactDebt[]
+  cardPayments      CardPayment[]
 
   @@map("users")
 }
@@ -111,6 +112,7 @@ model Account {
   transactions  Transaction[]
   loans         Loan[]
   recurringExpenses RecurringExpense[]
+  cardPayments  CardPayment[] @relation("CardPaymentAccount")
 
   @@map("accounts")
 }
@@ -181,6 +183,7 @@ model BillingCycle {
   transactions  Transaction[]
   user          User           @relation(fields: [userId], references: [id])
   creditCard    CreditCard     @relation(fields: [creditCardId], references: [id])
+  cardPayments  CardPayment[]
 
   @@map("billing_cycles")
 }
@@ -242,6 +245,7 @@ model Transfer {
   toAccount       Account @relation("ToAccount", fields: [toAccountId], references: [id])
   fromTxn         Transaction? @relation("FromTxn", fields: [fromTxnId], references: [id])
   toTxn           Transaction? @relation("ToTxn", fields: [toTxnId], references: [id])
+  cardPayment     CardPayment?
 
   @@map("transfers")
 }
@@ -386,6 +390,7 @@ model Installment {
 
   installmentPlan   InstallmentPlan @relation(fields: [installmentPlanId], references: [id])
   transactions      Transaction[]
+  paymentAllocations CardPaymentAllocation[]
 
 
   @@map("installments")
@@ -406,6 +411,7 @@ model CreditCard {
   user              User @relation(fields: [userId], references: [id])
   accounts          Account[]
   billingCycles     BillingCycle[]
+  cardPayments      CardPayment[]
   installmentPlans  InstallmentPlan[]
 
   @@map("credit_cards")
@@ -455,6 +461,48 @@ model ContactDebt {
   transaction Transaction? @relation("DebtPayment", fields: [transactionId], references: [id])
 
   @@map("contact_debts")
+}
+
+model CardPayment {
+  id             Int       @id @default(autoincrement())
+  userId         Int
+  creditCardId   Int
+  accountId      Int
+  transferId     Int       @unique
+  billingCycleId Int?
+  amountMinor    BigInt
+  currency       Currency
+  date           DateTime  @db.Timestamptz(3)
+  description    String?
+  statementPaid  Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  user         User          @relation(fields: [userId], references: [id])
+  creditCard   CreditCard    @relation(fields: [creditCardId], references: [id])
+  account      Account       @relation("CardPaymentAccount", fields: [accountId], references: [id])
+  transfer     Transfer      @relation(fields: [transferId], references: [id])
+  billingCycle BillingCycle? @relation(fields: [billingCycleId], references: [id])
+  allocations  CardPaymentAllocation[]
+
+  @@map("card_payments")
+}
+
+model CardPaymentAllocation {
+  id            Int      @id @default(autoincrement())
+  cardPaymentId Int
+  installmentId Int
+  amountMinor   BigInt
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  deletedAt     DateTime?
+
+  cardPayment CardPayment @relation(fields: [cardPaymentId], references: [id])
+  installment Installment @relation(fields: [installmentId], references: [id])
+
+  @@unique([cardPaymentId, installmentId])
+  @@map("card_payment_allocations")
 }
 
 

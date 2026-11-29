@@ -2,6 +2,7 @@ const { Router } = require("express");
 const { body, query } = require("express-validator");
 const controller = require("../controllers/creditCardController");
 const billingCycleController = require("../controllers/billingCycleController");
+const paymentController = require("../controllers/cardPaymentController");
 const authenticateToken = require("../middlewares/auth");
 const validateRequest = require("../middlewares/validateRequest");
 const { requireOwnership, paramIntId, noBillingCycleOverlap } = require("../middlewares/validators");
@@ -43,6 +44,58 @@ const listQueryRules = [
   query("isActive").optional().isBoolean(),
   query("name").optional().isString(),
 ];
+
+const paymentRules = [
+  body("accountId").isInt({ min: 1 }).withMessage("accountId es requerido"),
+  body("currency")
+    .isIn(["PEN", "USD"])
+    .withMessage("currency debe ser PEN o USD"),
+  body("date").optional({ nullable: true }).isISO8601(),
+  body("extraMinor")
+    .optional({ nullable: true })
+    .isString()
+    .matches(/^(0|[1-9]\d*)$/)
+    .withMessage("extraMinor debe ser una cadena entera en unidades menores"),
+  body("allocations").optional().isArray(),
+  body("allocations.*.installmentId")
+    .isInt({ min: 1 })
+    .withMessage("installmentId inválido"),
+  body("allocations.*.amountMinor")
+    .isString()
+    .matches(/^[1-9]\d*$/)
+    .withMessage("amountMinor debe ser una cadena entera positiva"),
+  body("billingCycleId").optional({ nullable: true }).isInt({ min: 1 }),
+  body("markStatementPaid").optional().isBoolean(),
+  body("description").optional({ nullable: true }).isString().isLength({ max: 255 }),
+];
+
+router.get(
+  "/:id/payments",
+  authenticateToken,
+  paramIntId(),
+  validateRequest,
+  requireOwnership("creditCard", { notFoundMsg: "CreditCard not found" }),
+  paymentController.getByCard
+);
+
+router.post(
+  "/:id/payments",
+  authenticateToken,
+  paramIntId(),
+  paymentRules,
+  validateRequest,
+  requireOwnership("creditCard", { notFoundMsg: "CreditCard not found" }),
+  paymentController.create
+);
+
+router.get(
+  "/:id/pending-installments",
+  authenticateToken,
+  paramIntId(),
+  validateRequest,
+  requireOwnership("creditCard", { notFoundMsg: "CreditCard not found" }),
+  paymentController.getPendingInstallments
+);
 
 router.post(
     "/", 
