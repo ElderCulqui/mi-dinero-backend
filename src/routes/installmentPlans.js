@@ -25,6 +25,7 @@ router.post(
     body("startDate").isISO8601(),
     body("firstDueDate").isISO8601(),
     existsActiveOwnedByUser("category", "body", "categoryId", "Category", { optional: true }),
+    body("contactId").optional({ nullable: true }).isInt({ min: 1 }),
   ],
   validate,
   ctrl.create
@@ -39,6 +40,7 @@ router.put(
     paramIntId("id"),
     body("description").optional({ nullable: true }).isString().isLength({ min: 1, max: 255 }),
     existsActiveOwnedByUser("category", "body", "categoryId", "Category", { optional: true }),
+    body("contactId").optional({ nullable: true }).isInt({ min: 1 }),
   ],
   validate,
   ctrl.update
@@ -62,6 +64,24 @@ router.post(
   ],
   validate,
   ctrl.payInstallment
+);
+
+router.post(
+  "/:id/installments/:installmentId/collect",
+  [
+    paramIntId("id"),
+    paramIntId("installmentId"),
+    body("accountId").isInt().withMessage("accountId es requerido"),
+    existsActiveOwnedByUser("account", "body", "accountId", "Account"),
+    body("amountMinor")
+      .isString()
+      .matches(/^[1-9]\d*$/)
+      .withMessage("amountMinor debe ser una cadena entera positiva"),
+    body("date").optional({ nullable: true }).isISO8601(),
+    body("description").optional({ nullable: true }).isString().isLength({ max: 255 }),
+  ],
+  validate,
+  ctrl.collect
 );
 
 module.exports = router;

@@ -34,6 +34,7 @@ model User {
   recurringExpenses RecurringExpense[]
   contactDebts      ContactDebt[]
   cardPayments      CardPayment[]
+  installmentCollections InstallmentCollection[]
 
   @@map("users")
 }
@@ -113,6 +114,7 @@ model Account {
   loans         Loan[]
   recurringExpenses RecurringExpense[]
   cardPayments  CardPayment[] @relation("CardPaymentAccount")
+  installmentCollections InstallmentCollection[]
 
   @@map("accounts")
 }
@@ -218,6 +220,7 @@ model Transaction {
   fromTransfers Transfer[] @relation("FromTxn")
   toTransfers   Transfer[] @relation("ToTxn")
   debtPayments  ContactDebt[] @relation("DebtPayment")
+  installmentCollection InstallmentCollection?
 
   @@map("transactions")
 }
@@ -261,6 +264,8 @@ model Contact {
 
   transactionShares TransactionShare[]
   debts             ContactDebt[]
+  installmentPlans      InstallmentPlan[]
+  installmentCollections InstallmentCollection[]
   user            User @relation(fields: [userId], references: [id])
 
   @@map("contacts")
@@ -355,6 +360,7 @@ model InstallmentPlan {
   userId            Int
   creditCardId      Int
   categoryId        Int?
+  contactId         Int?
   description       String
   currency          Currency
   totalAmount       BigInt
@@ -370,8 +376,10 @@ model InstallmentPlan {
   user              User        @relation(fields: [userId], references: [id])
   creditCard        CreditCard  @relation(fields: [creditCardId], references: [id])
   category          Category?   @relation(fields: [categoryId], references: [id])
+  contact           Contact?    @relation(fields: [contactId], references: [id])
   installments_      Installment[]
 
+  @@index([contactId])
   @@map("installment_plans")
 }
 
@@ -382,8 +390,10 @@ model Installment {
   dueDate           DateTime @db.Date
   amount            BigInt   // couta esperada
   paidAmount        BigInt @default(0)
+  contactPaidAmount BigInt @default(0)
   status            PayStatus @default(pendiente)
   paidDate          DateTime? @db.Timestamptz(3)
+  contactPaidDate   DateTime? @db.Timestamptz(3)
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
   deletedAt         DateTime?
@@ -391,6 +401,7 @@ model Installment {
   installmentPlan   InstallmentPlan @relation(fields: [installmentPlanId], references: [id])
   transactions      Transaction[]
   paymentAllocations CardPaymentAllocation[]
+  collections       InstallmentCollection[]
 
 
   @@map("installments")
@@ -503,6 +514,29 @@ model CardPaymentAllocation {
 
   @@unique([cardPaymentId, installmentId])
   @@map("card_payment_allocations")
+}
+
+model InstallmentCollection {
+  id            Int      @id @default(autoincrement())
+  userId        Int
+  contactId     Int
+  installmentId Int
+  accountId     Int
+  transactionId Int      @unique
+  amountMinor   BigInt
+  date          DateTime @db.Timestamptz(3)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  deletedAt     DateTime?
+
+  user        User        @relation(fields: [userId], references: [id])
+  contact     Contact     @relation(fields: [contactId], references: [id])
+  installment Installment @relation(fields: [installmentId], references: [id])
+  account     Account     @relation(fields: [accountId], references: [id])
+  transaction Transaction @relation(fields: [transactionId], references: [id])
+
+  @@index([installmentId])
+  @@map("installment_collections")
 }
 
 
