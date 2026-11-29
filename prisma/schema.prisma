@@ -18,6 +18,7 @@ model User {
   password   String
   name       String?
   timezone   String     @default("America/Lima")
+  passwordChangedAt DateTime?
   createdAt  DateTime   @default(now())
   updatedAt  DateTime   @updatedAt
   deletedAt  DateTime?

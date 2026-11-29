@@ -19,8 +19,26 @@ const loginRules = [
   body("timezone").optional().isString(),
 ];
 
+const changePasswordRules = [
+  body("currentPassword")
+    .isString()
+    .notEmpty()
+    .withMessage("currentPassword es requerido"),
+  body("newPassword")
+    .isString()
+    .isLength({ min: 12, max: 72 })
+    .withMessage("newPassword debe tener entre 12 y 72 caracteres"),
+];
+
 router.post("/register", registerRules, validateRequest, controller.register);
 router.post("/login", loginRules, validateRequest, controller.login);
+router.patch(
+  "/password",
+  authenticateToken,
+  changePasswordRules,
+  validateRequest,
+  controller.changePassword,
+);
 router.get("/protected", authenticateToken, (req, res) => {
   res.json({ message: "proctected ok", user: req.user });
 });
