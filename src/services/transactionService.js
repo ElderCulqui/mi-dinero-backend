@@ -59,7 +59,7 @@ exports.create = async (data) => {
 }
 
 exports.getAll = async (userId, filters = {}) => {
-    const where = { userId: safeParseInt(userId) };
+    const where = { userId: safeParseInt(userId), deletedAt: null };
     if (filters.type) where.type = filters.type;
     if (filters.accountId) where.accountId = safeParseInt(filters.accountId);
     if (filters.categoryId) where.categoryId = safeParseInt(filters.categoryId);
