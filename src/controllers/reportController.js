@@ -35,4 +35,31 @@ const getLiquidity = async (req, res) => {
     }
 };
 
-module.exports = { getMonthlySummary, getContactsDue, getLiquidity };
+const getExpensesByCategory = async (req, res) => {
+    try {
+        const data = await service.getExpensesByCategory(
+            req.user.id,
+            req.query,
+        );
+        res.json(data);
+    } catch (error) {
+        res.status(error.status || 500).json({ error: error.message });
+    }
+};
+
+const getCardStatus = async (req, res) => {
+    try {
+        const data = await service.getCardStatus(req.user.id);
+        res.json(data);
+    } catch (error) {
+        res.status(error.status || 500).json({ error: error.message });
+    }
+};
+
+module.exports = {
+    getMonthlySummary,
+    getContactsDue,
+    getLiquidity,
+    getExpensesByCategory,
+    getCardStatus,
+};
